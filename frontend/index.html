@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Local AI Mail Assistant</title>
+<style>
+  /* Inter — lokal gehostet (keine externen Fonts, datenschutzfreundlich) */
+  @font-face {
+    font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url('fonts/inter/inter-v13-latin-400.woff2') format('woff2');
+  }
+  @font-face {
+    font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url('fonts/inter/inter-v13-latin-700.woff2') format('woff2');
+  }
+  :root {
+    /* Farb-Theme (frei anpassbar) */
+    --cyan: #FF8F00;      /* Primary */
+    --magenta: #FF6B35;   /* Accent */
+    --bg: #0a0f14;
+    --bg2: #0f151c;
+    --card: #121a22;
+    --card2: #18222c;
+    --line: #2a343f;
+    --text: #ffffff;
+    --muted: #93a1ad;
+    --ok: #43A047;
+    --warn: #FB8C00;
+    --err: #E53935;
+    --grad: linear-gradient(135deg, var(--cyan), var(--magenta));
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  header {
+    position: relative; overflow: hidden;
+    padding: 26px 32px 22px; border-bottom: 1px solid var(--line);
+    background: radial-gradient(900px 240px at 12% -40%, rgba(255,143,0,.18), transparent 60%),
+                radial-gradient(900px 240px at 88% -60%, rgba(255,107,53,.18), transparent 60%),
+                var(--bg2);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    height: 42px; width: auto; flex: none;
+    filter: drop-shadow(0 0 14px rgba(255,143,0,.45));
+  }
+  h1 { margin: 0; font-size: 21px; letter-spacing: .2px; }
+  h1 span {
+    background: var(--grad); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .status { margin-left: auto; display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: middle; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
+
+  main { display: grid; grid-template-columns: 420px 1fr; gap: 20px; padding: 22px 32px 40px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .card h2 .num { width: 20px; height: 20px; border-radius: 6px; background: var(--card2); display: grid; place-items: center; font-size: 11px; color: var(--cyan); border: 1px solid var(--line); }
+
+  textarea {
+    width: 100%; min-height: 200px; resize: vertical; background: var(--bg);
+    color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    font: 14px/1.5 "Inter", "Segoe UI", sans-serif;
+  }
+  textarea:focus { outline: none; border-color: var(--cyan); }
+
+  .examples { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0 4px; }
+  .chip { cursor: pointer; font-size: 12px; padding: 5px 11px; border-radius: 20px; background: var(--card2); border: 1px solid var(--line); color: var(--muted); }
+  .chip:hover { border-color: var(--cyan); color: var(--text); }
+
+  .opts { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+  .opt { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+  .opt label { cursor: pointer; user-select: none; }
+  .opt .hint { color: var(--muted); font-size: 12px; }
+  input[type=range] { accent-color: var(--magenta); }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--card2); border: 1px solid var(--line); border-radius: 22px; transition: .2s; }
+  .slider::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 2px; background: var(--muted); border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: var(--grad); border-color: transparent; }
+  .switch input:checked + .slider::before { transform: translateX(18px); background: #fff; }
+
+  button.go {
+    width: 100%; margin-top: 16px; padding: 13px; border: none; border-radius: 10px;
+    background: var(--grad); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+    box-shadow: 0 6px 22px rgba(255,107,53,.25);
+  }
+  button.go:disabled { opacity: .55; cursor: progress; }
+
+  .pipe { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .pipe b { color: var(--text); font-weight: 600; }
+  .pipe .arr { color: var(--cyan); }
+
+  .pii { display: flex; flex-wrap: wrap; gap: 7px; }
+  .tag { font-size: 12px; padding: 4px 10px; border-radius: 7px; background: rgba(255,143,0,.10); border: 1px solid rgba(255,143,0,.35); color: var(--cyan); }
+  .tag b { color: var(--text); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+
+  pre.box { white-space: pre-wrap; word-wrap: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 13px; margin: 0; font: 13.5px/1.55 "Cascadia Code", ui-monospace, monospace; }
+  mark { background: rgba(255,107,53,.22); color: #ffd9ef; border-radius: 4px; padding: 0 3px; font-weight: 600; }
+
+  .draft { width: 100%; min-height: 220px; }
+  .ragitem { border-left: 2px solid var(--magenta); padding: 4px 0 4px 12px; margin-bottom: 12px; }
+  .ragitem .k { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--magenta); }
+  .ragitem .a { font-size: 13px; color: var(--muted); margin-top: 3px; white-space: pre-wrap; }
+
+  .meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 12px; }
+  .meta .b { padding: 4px 10px; border-radius: 7px; background: var(--card2); border: 1px solid var(--line); }
+  .meta .b b { color: var(--text); }
+
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button.sec { padding: 10px 16px; border-radius: 9px; background: var(--card2); border: 1px solid var(--line); color: var(--text); cursor: pointer; font-size: 13.5px; }
+  button.sec:hover { border-color: var(--magenta); }
+  .note { font-size: 12px; color: var(--muted); }
+  .ok-txt { color: var(--ok); }
+  .err-txt { color: var(--err); }
+  .hidden { display: none; }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color: var(--cyan); border-radius:50%; animation: sp .7s linear infinite; vertical-align: middle; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .banner { font-size:12.5px; color: var(--muted); background: var(--card2); border:1px solid var(--line); border-left:3px solid var(--cyan); border-radius:8px; padding:10px 12px; margin-bottom:18px; }
+  .refine { display:flex; gap:10px; margin-top:14px; }
+  .refine input { flex:1; background: var(--bg); color: var(--text); border:1px solid var(--line); border-radius:9px; padding:10px 12px; font:13.5px/1.4 "Inter", "Segoe UI",sans-serif; }
+  .refine input:focus { outline:none; border-color: var(--magenta); }
+  .quick { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; align-items:center; }
+  .quick .lbl { font-size:12px; color:var(--muted); }
+  #sig { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:14px/1.4 "Inter", "Segoe UI",sans-serif; width:100%; }
+  #sig:focus { outline:none; border-color:var(--cyan); }
+  #customDir { width:100%; margin-top:8px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:13.5px/1.4 "Inter", "Segoe UI",sans-serif; }
+  #customDir:focus { outline:none; border-color:var(--cyan); }
+  #customDir::placeholder { color:var(--muted); }
+  .lenwahl { display:flex; gap:6px; }
+  .lenchip { cursor:pointer; font-size:12px; padding:5px 12px; border-radius:20px; background:var(--card2); border:1px solid var(--line); color:var(--muted); }
+  .lenchip.active { border-color:var(--cyan); color:var(--text); background:rgba(255,143,0,.12); }
+  .modewahl { display:flex; gap:6px; }
+  .modechip { cursor:pointer; font-size:13px; padding:6px 14px; border-radius:20px; background:var(--card2); border:1px solid var(--line); color:var(--muted); }
+  .modechip.active { border-color:var(--cyan); color:var(--text); background:rgba(255,143,0,.12); font-weight:600; }
+  select.model { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:14px/1.4 "Inter", "Segoe UI",sans-serif; }
+  select.model:focus { outline:none; border-color:var(--cyan); }
+  .warnbox { background:rgba(248,113,113,.10); border:1px solid rgba(248,113,113,.4); border-left:3px solid var(--err); border-radius:8px; padding:11px 13px; font-size:13px; color:#ffd9d9; }
+  .warnbox code { color:#fff; }
+  .okbox { font-size:12.5px; color:var(--ok); }
+  .modetag { font-size:11px; padding:2px 9px; border-radius:20px; border:1px solid var(--line); text-transform:none; letter-spacing:0; }
+  .modetag.lokal { color:var(--ok); border-color:rgba(52,211,153,.45); }
+  .modetag.cloud { color:var(--warn); border-color:rgba(251,191,36,.45); }
+  .richtung { display:flex; flex-wrap:wrap; gap:8px; }
+  .rchip { cursor:pointer; font-size:13px; padding:7px 14px; border-radius:20px; background:var(--card2); border:1px solid var(--line); color:var(--muted); }
+  .rchip:hover { border-color:var(--cyan); color:var(--text); }
+  .rchip.active { border-color:var(--cyan); color:var(--text); background:rgba(255,143,0,.14); font-weight:600; }
+  #actionItems ul { margin:0 0 0 18px; padding:0; display:flex; flex-direction:column; gap:4px; }
+  .genopts { border:1px solid var(--line); border-radius:10px; background:var(--bg2); margin-top:14px; }
+  .genopts > summary { cursor:pointer; padding:10px 12px; font-size:13px; color:var(--text); user-select:none; list-style:none; }
+  .genopts > summary::-webkit-details-marker { display:none; }
+  .genopts > summary::before { content:"\25B8\00A0"; color:var(--cyan); }
+  .genopts[open] > summary::before { content:"\25BE\00A0"; }
+  .genopts-body { padding:2px 14px 14px; display:flex; flex-direction:column; gap:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div>
+      <h1>Mail-Assistent <span>· lokal &amp; PII-sicher</span></h1>
+      <div class="sub">Antwortentwürfe vollständig lokal · keine Cloud · personenbezogene Daten verlassen die Maschine nie im Klartext</div>
+    </div>
+    <div class="status" id="status">
+      <span><span class="dot" id="d-ollama"></span>Ollama</span>
+      <span><span class="dot" id="d-model"></span>Modell</span>
+      <span><span class="dot" id="d-hs"></span>Hindsight</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- EINGABE -->
+  <section>
+    <div class="card">
+      <h2><span class="num">1</span> Eingegangene E-Mail</h2>
+      <textarea id="mail" placeholder="E-Mail-Text hier einfügen …"></textarea>
+
+      <div class="opts">
+        <div class="opt">
+          <label style="min-width:96px">Modus</label>
+          <div class="modewahl" id="modewahl">
+            <span class="modechip active" data-mode="lokal">🔒 lokal</span>
+            <span class="modechip" data-mode="cloud">☁️ Cloud (in Vorbereitung)</span>
+          </div>
+        </div>
+        <div class="opt"><span class="hint" id="modelHint"></span></div>
+      </div>
+
+      <button class="go" id="goAnalyze" onclick="analyze()">📋 Mail analysieren</button>
+    </div>
+
+    <div class="banner">
+      🔒 <b>Lokal</b>: Daten verlassen die Maschine nicht – das Modell erhält den vollen Text (beste Qualität, kein Maskieren nötig).<br>
+      ☁️ <b>Cloud (in Vorbereitung)</b>: demonstriert die Pseudonymisierung – personenbezogene Daten werden vor der Verarbeitung durch Platzhalter (<b>[NAME_1]</b> …) ersetzt. <b>Alle Verarbeitung bleibt aktuell lokal auf diesem Rechner</b>; die externe Cloud-Anbindung folgt als späterer Schritt.
+    </div>
+  </section>
+
+  <!-- ERGEBNIS -->
+  <section>
+    <div class="card" id="analyseCard">
+      <h2><span class="num">A</span> Das steht in der Mail <span id="analyseState" class="note" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div id="summaryBox"><span class="empty">Noch nicht analysiert – Mail einfügen und „📋 Mail analysieren" klicken.</span></div>
+      <div id="actionItems" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">2</span> Datenschutz-Pipeline <span id="modeTag"></span></h2>
+      <div class="pipe">
+        <b>Original</b> <span class="arr">→</span> <b>🔒 pseudonymisiert</b> <span class="arr">→</span>
+        <b>🤖 Modell</b> <span class="arr">→</span> <b>🔓 Entwurf</b>
+      </div>
+      <div id="resid" style="margin-top:12px"></div>
+      <div style="margin-top:14px">
+        <div class="note" style="margin-bottom:6px">Erkannte personenbezogene Daten:</div>
+        <div class="pii" id="pii"><span class="empty">Noch keine Analyse.</span></div>
+      </div>
+      <div style="margin-top:16px">
+        <div class="note" style="margin-bottom:6px">Was das Modell tatsächlich sieht:</div>
+        <pre class="box" id="masked"><span class="empty">—</span></pre>
+      </div>
+    </div>
+
+    <div class="card" id="ragCard">
+      <h2><span class="num">3</span> Genutztes Gedächtnis (RAG) <span id="ragState" class="note" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div id="rag"><span class="empty">Noch keine Abfrage.</span></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">4</span> Antwortentwurf <span class="note" style="text-transform:none;letter-spacing:0">— editierbar, zur menschlichen Prüfung</span></h2>
+      <div id="richtungWrap" class="hidden" style="margin-bottom:18px">
+        <div class="note" id="richtungHint" style="margin-bottom:8px">Richtung der Antwort wählen:</div>
+        <div class="richtung" id="richtung"></div>
+        <input type="text" id="customDir" placeholder="… oder eigene Richtung vorgeben (z. B. „freundlich um 4 Wochen Aufschub bitten")">
+        <details class="genopts" id="genopts" open>
+          <summary>Einstellungen für die Antwort</summary>
+          <div class="genopts-body">
+            <div class="opt" style="flex-direction:column; align-items:stretch; gap:6px">
+              <label for="model">Modell <span class="hint">(erzeugt den Entwurf)</span></label>
+              <select class="model" id="model"></select>
+            </div>
+            <div class="opt">
+              <span class="switch"><input type="checkbox" id="rag" checked><span class="slider"></span></span>
+              <label for="rag">Gedächtnis nutzen <span class="hint">(ähnliche Fälle aus Hindsight)</span></label>
+            </div>
+            <div class="opt" style="flex-direction:column; align-items:stretch; gap:4px">
+              <label for="temp">Temperatur <b id="tempVal">0.2</b></label>
+              <input type="range" id="temp" min="0" max="1" step="0.1" value="0.2" style="width:100%">
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted)">
+                <span>konservativ</span><span>kreativ</span>
+              </div>
+            </div>
+            <div class="opt" style="flex-direction:column; align-items:stretch; gap:6px">
+              <label for="sig">Ihre Signatur <span class="hint">(wird lokal eingesetzt – geht nicht ans Modell)</span></label>
+              <input type="text" id="sig" placeholder="z. B. Max Mustermann">
+            </div>
+            <div class="opt">
+              <label style="min-width:96px">Länge</label>
+              <div class="lenwahl" id="lenwahl">
+                <span class="lenchip" data-len="knapp">knapp</span>
+                <span class="lenchip active" data-len="normal">normal</span>
+                <span class="lenchip" data-len="ausfuehrlich">ausführlich</span>
+              </div>
+            </div>
+          </div>
+        </details>
+        <button class="go" id="go" onclick="generate()" style="margin-top:14px" disabled>✏️ Antwort erzeugen</button>
+      </div>
+      <textarea class="draft" id="draft" placeholder="Der Entwurf erscheint hier …"></textarea>
+      <div class="meta" id="meta"></div>
+      <div class="row">
+        <button class="sec" onclick="copyDraft()">📋 Kopieren</button>
+        <button class="sec" onclick="approve()">✅ Freigeben &amp; lernen</button>
+        <span class="note" id="fbNote"></span>
+      </div>
+      <div class="refine">
+        <input type="text" id="refineInstr" placeholder="Änderungswunsch, z. B. „kürzer und bestimmter ablehnen" …" onkeydown="if(event.key==='Enter')refine()">
+        <button class="sec" id="refineBtn" onclick="refine()">↻ Überarbeiten</button>
+      </div>
+      <div class="quick" id="quick"><span class="lbl">Schnell:</span></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const EXAMPLES = {
+  "Bestellung / Erstattung":
+`Sehr geehrte Damen und Herren,
+
+ich habe vor zwei Wochen die Bestellung Nr. 4815 aufgegeben und bisher keine Versandbestätigung erhalten. Bitte um Erstattung, falls die Ware nicht mehr lieferbar ist. Sie erreichen mich unter thomas.berger@example.com.
+
+Mit freundlichen Grüßen
+Thomas Berger`,
+  "Reklamation":
+`Hallo,
+
+der gelieferte Artikel kam beschädigt bei mir an. Ich hätte gern kostenlosen Ersatz. Meine Telefonnummer: 0123 456789.
+
+Viele Grüße
+Markus Weber`,
+  "Rechnung doppelt abgebucht":
+`Sehr geehrte Damen und Herren,
+
+der Rechnungsbetrag wurde versehentlich doppelt von meinem Konto DE12 3456 7890 1234 5678 90 abgebucht. Bitte um Rückbuchung. Anschrift: Musterstraße 12, 12345 Musterstadt.
+
+Mit freundlichen Grüßen
+Petra Klein`,
+  "Beratungstermin":
+`Guten Tag,
+
+ich interessiere mich für Ihre Leistungen und hätte gern einen Beratungstermin. Bitte rufen Sie mich unter 0123 456789 zurück.
+
+Mit freundlichen Grüßen
+Julia Hoffmann`
+};
+
+function el(id){ return document.getElementById(id); }
+function esc(s){ return (s||"").replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function kurz(s, n=120){ s=(s||"").replace(/\s+/g," ").trim(); return s.length>n ? esc(s.slice(0,n))+" …" : esc(s); }
+
+// Beispiel-Chips am 2026-06-18 entfernt (sie fuellten nur das Eingabefeld).
+// Die EXAMPLES-Mails bleiben fuer den kommenden Sequenz-Umbau (neue Rolle).
+
+el("temp").oninput = e => el("tempVal").textContent = (+e.target.value).toFixed(1);
+
+async function health(){
+  try {
+    const r = await fetch("/health"); const j = await r.json();
+    el("d-ollama").className = "dot " + (j.ollama ? "ok":"err");
+    el("d-model").className  = "dot " + (j.model_available ? "ok":"err");
+    el("d-hs").className     = "dot " + (j.hindsight ? "ok":"err");
+    // Modell-Dropdown aus /health befüllen (Default markieren)
+    const sel = el("model"), models = Array.isArray(j.models) ? j.models : [];
+    sel.innerHTML = "";
+    if (models.length){
+      models.forEach(m => { const def = (m === j.model); sel.add(new Option(def ? m+" (Standard)" : m, m, def, def)); });
+    } else {
+      sel.add(new Option("(kein Modell gefunden)", ""));
+    }
+    el("modelHint").textContent = j.ner_model ? "NER für Cloud-Maskierung: " + j.ner_model
+                                              : "kein NER-Modell – Cloud-Tor blockt";
+  } catch { ["d-ollama","d-model","d-hs"].forEach(i=>el(i).className="dot err"); }
+}
+health();
+
+// markiert [PLATZHALTER] im maskierten Text
+function highlightPlaceholders(t){
+  return esc(t).replace(/\[[A-Z_]+_\d+\]/g, m => `<mark>${m}</mark>`);
+}
+
+// --- Modus / Modell ---------------------------------------------------------
+function currentMode(){ const a = document.querySelector(".modechip.active"); return a ? a.dataset.mode : "lokal"; }
+function currentModel(){ return el("model").value || ""; }
+
+function setModeTag(mode){
+  const t = el("modeTag");
+  t.className = "modetag " + (mode === "cloud" ? "cloud" : "lokal");
+  t.textContent = mode === "cloud" ? "☁️ Cloud (in Vorbereitung)" : "🔒 lokal · kein Maskieren";
+}
+// Modus-Umschaltung: lokal = Vorauswahl, cloud = optionaler Zweitknopf
+document.querySelectorAll(".modechip").forEach(ch => {
+  ch.onclick = () => {
+    document.querySelectorAll(".modechip").forEach(x => x.classList.remove("active"));
+    ch.classList.add("active");
+    setModeTag(currentMode());
+  };
+});
+setModeTag(currentMode());
+
+// --- Ergebnis-Anzeige (gemeinsam für generate + refine) ---------------------
+function renderEntities(j, mode){
+  if (j.entities && j.entities.length){
+    el("pii").innerHTML = j.entities.map(e => `<span class="tag"><b>${esc(e.placeholder)}</b> · ${esc(e.type)}</span>`).join("");
+  } else if (mode === "cloud"){
+    el("pii").innerHTML = '<span class="empty">Keine personenbezogenen Daten erkannt.</span>';
+  } else {
+    el("pii").innerHTML = '<span class="empty">Modus „lokal": es wird nicht maskiert – voller Kontext bleibt auf dieser Maschine.</span>';
+  }
+}
+function metaHtml(j){
+  return `<span class="b">Modell <b>${esc(j.model||"")}</b></span>`+
+         `<span class="b"><b>${j.tokens_per_second ?? 0}</b> tok/s</span>`+
+         `<span class="b"><b>${j.seconds ?? 0}</b> s</span>`+
+         `<span class="b">Pseudonymisiert <b>${j.pseudonymized ? "ja":"nein"}</b></span>`;
+}
+// Rückgabe: true = Entwurf erzeugt, false = vom Cloud-Tor blockiert
+function renderResult(j){
+  const mode = j.mode || currentMode();
+  setModeTag(mode);
+  renderEntities(j, mode);
+
+  if (j.blocked){
+    const items = (j.residual_warnings || []).map(w =>
+      `<li><b>${esc(w.typ || "PII")}</b>${w.fund ? " · <code>"+esc(String(w.fund))+"</code>" : ""}</li>`).join("");
+    el("resid").innerHTML =
+      '<div class="warnbox">🚫 <b>Cloud-Versand gestoppt – Restrisiko-Tor.</b> '+
+      'Es blieben Daten übrig, die nicht sicher pseudonymisiert werden konnten – '+
+      'daher ging <b>nichts</b> an ein externes Modell.'+
+      (items ? '<ul style="margin:8px 0 0 18px">'+items+'</ul>' : '')+
+      '</div>';
+    el("masked").innerHTML = j.masked_input ? highlightPlaceholders(j.masked_input) : '<span class="empty">—</span>';
+    el("meta").innerHTML = '<span class="b">Modus <b>cloud</b></span><span class="b">⛔ blockiert</span>';
+    return false;   // bestehenden Entwurf NICHT überschreiben
+  }
+
+  el("resid").innerHTML = "";
+  el("masked").innerHTML = (mode === "cloud")
+    ? (j.masked_input ? highlightPlaceholders(j.masked_input) : '<span class="empty">—</span>')
+    : '<span class="empty">Modus „lokal": kein Maskieren – das Modell hat den Originaltext gesehen (Daten blieben lokal).</span>';
+  el("draft").value = j.draft || "";
+  el("meta").innerHTML = metaHtml(j);
+  return true;
+}
+function renderRag(j){
+  const mode = j.mode || currentMode();
+  if (mode === "cloud"){
+    el("ragState").textContent = "— im Cloud-Modus nicht genutzt";
+    el("rag").innerHTML = '<span class="empty">Im Cloud-Modus wird das Gedächtnis nicht abgefragt.</span>';
+    return;
+  }
+  el("ragState").textContent = j.rag_used ? "" : (el("rag").checked ? "— keine ähnlichen Fälle gefunden" : "— deaktiviert");
+  if(j.rag_hits && j.rag_hits.length){
+    el("rag").innerHTML = j.rag_hits.map((h,i) =>
+      `<div class="ragitem"><div class="k">Fall ${i+1}${h.kategorie ? " · "+esc(h.kategorie):""}</div><div class="a">${kurz(h.antwort)}</div></div>`).join("");
+  } else {
+    el("rag").innerHTML = '<span class="empty">Kein Gedächtnis genutzt.</span>';
+  }
+}
+
+// --- Schritt 1+2: Analyse + Richtungswahl -----------------------------------
+let currentDirection = "";
+
+// 4 feste Richtungen = Fallback, falls das Modell nichts Brauchbares vorschlaegt (Stufe B)
+const FALLBACK_DIRECTIONS = [
+  {key:"zusagen",    label:"zusagen"},
+  {key:"ablehnen",   label:"höflich ablehnen"},
+  {key:"rueckfrage", label:"Rückfrage stellen"},
+  {key:"termin",     label:"Termin vorschlagen"},
+];
+const DIR_EMOJI = { zusagen:"✅", ablehnen:"🙅", rueckfrage:"❓", termin:"📅" };
+
+function renderDirections(suggested){
+  const fallback = !(Array.isArray(suggested) && suggested.length);
+  const list = fallback ? FALLBACK_DIRECTIONS : suggested;
+  el("richtungHint").textContent = fallback
+    ? "Richtung der Antwort wählen:"
+    : "Vorschläge des Modells (oder eine andere Richtung wählen):";
+  el("richtung").innerHTML = list.map(d =>
+    `<span class="rchip" data-dir="${esc(d.key)}">${(DIR_EMOJI[d.key]||"")} ${esc(d.label)}</span>`).join("");
+}
+
+// Event-Delegation -> funktioniert auch fuer die dynamisch erzeugten Vorschlags-Buttons
+el("richtung").addEventListener("click", (e) => {
+  const ch = e.target.closest(".rchip");
+  if (!ch) return;
+  el("richtung").querySelectorAll(".rchip").forEach(x => x.classList.remove("active"));
+  ch.classList.add("active");
+  currentDirection = ch.dataset.dir;
+  el("customDir").value = "";   // Chip und Freitext schliessen sich aus
+  el("go").disabled = false;
+});
+
+// Eigenes Richtungs-Feld: aktiviert den Erzeugen-Button auch ohne Chip-Wahl
+el("customDir").addEventListener("input", () => {
+  const hasCustom = el("customDir").value.trim().length > 0;
+  if (hasCustom) {
+    el("richtung").querySelectorAll(".rchip").forEach(x => x.classList.remove("active"));
+    currentDirection = "";
+  }
+  el("go").disabled = !(hasCustom || currentDirection);
+});
+
+function renderAnalysis(j){
+  if (j.blocked){
+    el("summaryBox").innerHTML = '<div class="warnbox">🚫 <b>Cloud-Tor (Restrisiko).</b> Es blieben Daten übrig, die nicht sicher pseudonymisiert werden konnten – daher ging <b>nichts</b> ans Modell. Tipp: im Modus „lokal" bleibt die Verarbeitung ohnehin auf diesem Rechner.</div>';
+    el("actionItems").innerHTML = "";
+    el("richtungWrap").classList.add("hidden");
+    return;
+  }
+  el("summaryBox").innerHTML = '<div style="font-size:14px;line-height:1.55">'+esc(j.summary||"—")+'</div>';
+  const items = j.action_items || [];
+  el("actionItems").innerHTML = items.length
+    ? '<div class="note" style="margin-bottom:6px">Punkte mit Antwortbedarf:</div><ul>'+items.map(it=>`<li>${esc(it)}</li>`).join("")+'</ul>'
+    : '<div class="note">Keine konkreten Antwortbedarf-Punkte erkannt.</div>';
+  renderDirections(j.suggested_directions);
+  el("richtungWrap").classList.remove("hidden");
+}
+
+async function analyze(){
+  const text = el("mail").value.trim();
+  if(!text){ el("mail").focus(); return; }
+  const btn = el("goAnalyze"); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Analysiere …';
+  // nachgelagerte Schritte zuruecksetzen (neue Mail -> neue Richtung/Entwurf)
+  currentDirection = "";
+  document.querySelectorAll(".rchip").forEach(x => x.classList.remove("active"));
+  el("customDir").value = "";
+  el("go").disabled = true;
+  el("draft").value = "";
+  el("fbNote").textContent = "";
+  el("analyseState").textContent = "";
+  try {
+    // Analyse ist unabhaengig von den Generierungs-Reglern (Block 4) -> Backend nutzt Default-Modell/Temperatur
+    const body = { email_text:text, mode:currentMode() };
+    const r = await fetch("/analyze", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    if(!r.ok){ throw new Error("HTTP "+r.status+" – "+(await r.text())); }
+    const j = await r.json();
+    renderAnalysis(j);
+    // Maskierung des Analyse-Aufrufs sichtbar machen (GLEICHE Pipeline wie der Entwurf)
+    setModeTag(j.mode);
+    renderEntities(j, j.mode);
+    el("masked").innerHTML = (j.mode === "cloud")
+      ? (j.masked_input ? highlightPlaceholders(j.masked_input) : '<span class="empty">—</span>')
+      : '<span class="empty">Modus „lokal": kein Maskieren – das Modell hat den Originaltext gesehen (Daten blieben lokal).</span>';
+    el("analyseState").textContent = "· " + (j.tokens_per_second ?? 0) + " tok/s";
+  } catch(e){
+    el("summaryBox").innerHTML = '<span class="err-txt">Fehler: '+esc(e.message)+'</span>';
+  } finally {
+    btn.disabled = false; btn.innerHTML = "📋 Mail analysieren";
+  }
+}
+
+async function generate(){
+  const text = el("mail").value.trim();
+  if(!text){ el("mail").focus(); return; }
+  const cd = el("customDir").value.trim();
+  if(!currentDirection && !cd){ el("fbNote").innerHTML = '<span class="err-txt">Bitte eine Richtung wählen oder eine eigene Richtung eingeben.</span>'; return; }
+  const btn = el("go"); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Entwurf wird erstellt …';
+  el("fbNote").textContent = "";
+  try {
+    const body = {
+      email_text: text,
+      mode: currentMode(),
+      model: currentModel(),
+      use_rag: el("rag").checked,
+      temperature: +el("temp").value,
+      signature: el("sig").value,
+      length: currentLen(),
+      direction: currentDirection,
+      custom_direction: cd
+    };
+    const r = await fetch("/draft", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    if(!r.ok){ throw new Error("HTTP "+r.status+" – "+(await r.text())); }
+    const j = await r.json();
+    renderResult(j);
+    renderRag(j);
+  } catch(e){
+    el("draft").value = "Fehler: " + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "✏️ Antwort erzeugen";
+  }
+}
+
+function copyDraft(){
+  navigator.clipboard.writeText(el("draft").value);
+  el("fbNote").textContent = "Kopiert.";
+}
+
+async function approve(){
+  const text = el("mail").value.trim(), draft = el("draft").value.trim();
+  if(!text || !draft){ el("fbNote").textContent = "Erst einen Entwurf erstellen."; return; }
+  el("fbNote").innerHTML = '<span class="spin"></span> Wird gelernt …';
+  try {
+    const r = await fetch("/feedback", { method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ email_text: text, approved_draft: draft }) });
+    const j = await r.json();
+    el("fbNote").innerHTML = j.stored
+      ? '<span class="ok-txt">✓ Pseudonymisiert ins Gedächtnis übernommen.</span>'
+      : '<span class="err-txt">Konnte nicht gespeichert werden (Hindsight nicht erreichbar).</span>';
+  } catch(e){ el("fbNote").innerHTML = '<span class="err-txt">Fehler: '+esc(e.message)+'</span>'; }
+}
+
+async function refine(){
+  const text = el("mail").value.trim(), draft = el("draft").value.trim();
+  const instr = el("refineInstr").value.trim();
+  if(!text || !draft){ el("fbNote").textContent = "Erst einen Entwurf erstellen."; return; }
+  if(!instr){ el("refineInstr").focus(); return; }
+  const btn = el("refineBtn"); const old = btn.innerHTML; btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Überarbeite …';
+  el("fbNote").textContent = "";
+  try {
+    const body = {
+      email_text: text, current_draft: draft, instruction: instr,
+      mode: currentMode(), model: currentModel(),
+      temperature: Math.max(0.3, +el("temp").value),
+      signature: el("sig").value, length: currentLen()
+    };
+    const r = await fetch("/refine", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    if(!r.ok){ throw new Error("HTTP "+r.status+" – "+(await r.text())); }
+    const j = await r.json();
+    const ok = renderResult(j);
+    if (ok){
+      el("refineInstr").value = "";
+      el("meta").innerHTML = '<span class="b">↻ überarbeitet</span>' + metaHtml(j);
+    } else {
+      el("fbNote").innerHTML = '<span class="err-txt">Überarbeitung im Cloud-Modus vom Restrisiko-Tor gestoppt – bestehender Entwurf bleibt.</span>';
+    }
+  } catch(e){ el("fbNote").innerHTML = '<span class="err-txt">Fehler: '+esc(e.message)+'</span>'; }
+  finally { btn.disabled = false; btn.innerHTML = old; }
+}
+
+// Schnell-Anweisungen fuer die Nachbesserung
+const QUICK = ["kürzer", "bestimmter ablehnen", "freundlicher", "förmlicher", "Rückfrage stellen"];
+const qWrap = el("quick");
+QUICK.forEach(q => {
+  const c = document.createElement("span");
+  c.className = "chip"; c.textContent = q;
+  c.onclick = () => { el("refineInstr").value = q; refine(); };
+  qWrap.appendChild(c);
+});
+
+// Laengen-Wahl (knapp / normal / ausfuehrlich)
+function currentLen(){
+  const a = document.querySelector(".lenchip.active");
+  return a ? a.dataset.len : "normal";
+}
+document.querySelectorAll(".lenchip").forEach(ch => {
+  ch.onclick = () => {
+    document.querySelectorAll(".lenchip").forEach(x => x.classList.remove("active"));
+    ch.classList.add("active");
+  };
+});
+
+// Signatur merken, damit sie nicht jedes Mal neu eingetippt werden muss
+el("sig").value = localStorage.getItem("mailassist_sig") || "";
+el("sig").addEventListener("input", () => localStorage.setItem("mailassist_sig", el("sig").value));
+</script>
+</body>
+</html>

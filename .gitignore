@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Lokale Konfiguration / Secrets
+.env
+*.local
+
+# Logs / Laufzeit
+*.log
+.demo.*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
